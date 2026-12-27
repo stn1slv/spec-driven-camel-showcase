@@ -8,9 +8,9 @@
 
 ### Running the Application
 
-1. Start the application locally using the Maven wrapper:
+1. Start the application locally using Maven:
    ```bash
-   ./mvnw spring-boot:run
+   mvn spring-boot:run
    ```
 
 2. The application will start on `http://localhost:8080`.
@@ -37,5 +37,5 @@ Expected output (assuming Base Price is USD 100, exchange rate is 0.95, and ship
 ### Quality Checks
 Run tests and static analysis:
 ```bash
-./mvnw clean test checkstyle:check spotbugs:check
+mvn clean test checkstyle:check spotbugs:check
 ```
