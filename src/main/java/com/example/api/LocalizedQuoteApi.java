@@ -2,7 +2,6 @@ package com.example.api;
 
 import com.example.mapping.LocalizedQuoteRecords.LocalizedOrderQuote;
 import com.example.mapping.ProblemDetail;
-import org.apache.camel.Exchange;
 import org.apache.camel.builder.RouteBuilder;
 import org.springframework.stereotype.Component;
 

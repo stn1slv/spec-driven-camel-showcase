@@ -3,6 +3,9 @@ info:
   title: Localized Quote Service
   version: 1.0.0
   description: "Generate a complete quote including currency conversion and shipping"
+servers:
+  - url: http://localhost:8080/api
+    description: Local instance
 paths:
   /v1/products/{productId}/localized-quote:
     get:

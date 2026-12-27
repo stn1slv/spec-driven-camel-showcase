@@ -76,7 +76,7 @@ public class BasePriceRouteTest extends BaseIntegrationTest {
     }
 
     @Test
-    public void testCircuitBreakerFallbackServiceUnavailable() throws Exception {
+    public void testDownstreamTimeout() throws Exception {
         mockFakeStore.expectedMinimumMessageCount(1);
         mockFakeStore.whenAnyExchangeReceived(e -> {
             throw new java.util.concurrent.TimeoutException("Simulated timeout failure");
@@ -84,9 +84,9 @@ public class BasePriceRouteTest extends BaseIntegrationTest {
 
         ResponseEntity<ProblemDetail> response = restTemplate.getForEntity("/api/v1/products/1/base-price", ProblemDetail.class);
 
-        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, response.getStatusCode());
+        assertEquals(HttpStatus.GATEWAY_TIMEOUT, response.getStatusCode());
         assertNotNull(response.getBody());
-        assertEquals(503, response.getBody().status());
+        assertEquals(504, response.getBody().status());
 
         mockFakeStore.assertIsSatisfied();
     }

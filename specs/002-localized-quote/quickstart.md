@@ -20,7 +20,7 @@
 You can test the endpoint using `curl`. Note that this assumes mock endpoints or accessible downstream APIs are configured in `application.yml`.
 
 ```bash
-curl -X GET "http://localhost:8080/v1/products/1/localized-quote?targetCurrency=EUR&destinationZip=21000"
+curl -X GET "http://localhost:8080/api/v1/products/1/localized-quote?targetCurrency=EUR&destinationZip=21000"
 ```
 
 Expected output (assuming Base Price is USD 100, exchange rate is 0.95, and shipping is 15.00):

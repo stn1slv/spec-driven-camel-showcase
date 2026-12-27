@@ -2,11 +2,13 @@ package com.example.routes;
 
 import com.example.api.AppConfig;
 import com.example.mapping.ProblemDetail;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import java.net.ConnectException;
 import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.util.concurrent.TimeoutException;
 import org.apache.camel.Exchange;
+import org.apache.camel.Processor;
 import org.apache.camel.builder.RouteBuilder;
 import org.springframework.stereotype.Component;
 
@@ -25,30 +27,15 @@ public class BasePriceRoute extends RouteBuilder {
   @Override
   public void configure() throws Exception {
     // Local error handling for connectivity issues, taking precedence over global config.
-    onException(SocketTimeoutException.class, TimeoutException.class, ConnectException.class)
+    onException(SocketTimeoutException.class, TimeoutException.class)
         .handled(true)
-        .process(exchange -> {
-          int statusCode = 503;
-          String title = "Service Unavailable";
-          exchange.getMessage().setHeader(Exchange.HTTP_RESPONSE_CODE, statusCode);
+        .process(problem(504, "Gateway Timeout", "/problems/gateway-timeout",
+            "Timeout waiting for downstream response"));
 
-          String uriStr = (String) exchange.getProperty("originalUri");
-          if (uriStr == null) {
-            uriStr = exchange.getIn().getHeader(Exchange.HTTP_URI, String.class);
-          }
-          URI uri = (uriStr != null) ? URI.create(uriStr) : null;
-
-          ProblemDetail problem = new ProblemDetail(
-              URI.create("/problems/service-unavailable"),
-              title,
-              statusCode,
-              "Downstream service is temporarily unavailable",
-              uri
-          );
-
-          exchange.getMessage().setHeader(Exchange.CONTENT_TYPE, "application/problem+json");
-          exchange.getMessage().setBody(problem);
-        });
+    onException(ConnectException.class, CallNotPermittedException.class)
+        .handled(true)
+        .process(problem(503, "Service Unavailable", "/problems/service-unavailable",
+            "Downstream service is temporarily unavailable"));
 
     from("direct:base-price-route")
         .routeId("base-price-route")
@@ -62,7 +49,8 @@ public class BasePriceRoute extends RouteBuilder {
         .setProperty("originalUri", header(Exchange.HTTP_URI))
         .removeHeaders("CamelHttp*")
         .removeHeader("Accept-Encoding")
-        .circuitBreaker().id("fakestore")
+        .circuitBreaker().id("fakestore").inheritErrorHandler(true)
+        .resilience4jConfiguration().throwExceptionWhenHalfOpenOrOpenState(true).end()
         .toD(appConfig.fakestore().baseUrl() + "/products/${header.productId}"
             + "?connectionTimeout=5000&socketTimeout=5000")
         .unmarshal().json()
@@ -71,5 +59,20 @@ public class BasePriceRoute extends RouteBuilder {
         .removeHeader("Content-Encoding")
         .removeHeader("Transfer-Encoding")
         .removeHeader("Server");
+  }
+
+  private static Processor problem(int statusCode, String title, String type, String detail) {
+    return exchange -> {
+      String uriStr = (String) exchange.getProperty("originalUri");
+      if (uriStr == null) {
+        uriStr = exchange.getIn().getHeader(Exchange.HTTP_URI, String.class);
+      }
+      URI uri = (uriStr != null) ? URI.create(uriStr) : null;
+
+      exchange.getMessage().setHeader(Exchange.HTTP_RESPONSE_CODE, statusCode);
+      exchange.getMessage().setHeader(Exchange.CONTENT_TYPE, "application/problem+json");
+      exchange.getMessage().setBody(
+          new ProblemDetail(URI.create(type), title, statusCode, detail, uri));
+    };
   }
 }

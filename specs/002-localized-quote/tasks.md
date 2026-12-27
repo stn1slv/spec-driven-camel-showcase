@@ -58,7 +58,7 @@
 **Purpose**: Improvements that affect the application as a whole.
 
 - [x] T012 [P] Ensure timeouts are explicitly set on HTTP component calls in the route.
-- [x] T013 [P] Verify `LocalizeQuoteRouteTest` passes without recreating the Spring context (`@DirtiesContext` must not be used).
+- [x] T013 [P] Verify `LocalizedQuoteRouteTest` passes without recreating the Spring context (`@DirtiesContext` must not be used).
 
 ---
 
