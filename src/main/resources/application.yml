@@ -8,22 +8,23 @@ camel:
   springboot:
     name: base-price-retrieval
     main-run-controller: true
+  # Applies to all circuit breakers in the routes
+  resilience4j:
+    sliding-window-size: 10
+    minimum-number-of-calls: 5
+    failure-rate-threshold: 50
+    permitted-number-of-calls-in-half-open-state: 3
+    automatic-transition-from-open-to-half-open-enabled: true
+    wait-duration-in-open-state: 5
+    # Without this, the route continues without a response while the circuit breaker is open
+    throw-exception-when-half-open-or-open-state: true
 
 app:
+  baseprice:
+    base-url: "http://localhost:8080/api"
   fakestore:
     base-url: "https://fakestoreapi.com"
-
-# Resilience4j configurations can also be handled within Camel Route directly or application properties
-resilience4j:
-  circuitbreaker:
-    configs:
-      default:
-        slidingWindowSize: 10
-        minimumNumberOfCalls: 5
-        permittedNumberOfCallsInHalfOpenState: 3
-        automaticTransitionFromOpenToHalfOpenEnabled: true
-        waitDurationInOpenState: 5s
-        failureRateThreshold: 50
-    instances:
-      fakestore:
-        baseConfig: default
+  exchangerate:
+    base-url: "https://api.exchangerate-api.com"
+  shippo:
+    base-url: "https://api.goshippo.com"

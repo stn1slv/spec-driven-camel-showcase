@@ -2,35 +2,17 @@ package com.example.integration;
 
 import com.example.mapping.BasePrice;
 import com.example.mapping.ProblemDetail;
-import org.apache.camel.CamelContext;
 import org.apache.camel.EndpointInject;
-import org.apache.camel.builder.AdviceWith;
 import org.apache.camel.component.mock.MockEndpoint;
-import org.apache.camel.test.spring.junit5.CamelSpringBootTest;
-import org.apache.camel.test.spring.junit5.UseAdviceWith;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-@CamelSpringBootTest
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-    "app.fakestore.base-url=http://mock-fakestore.com"
-})
-@UseAdviceWith
-public class BasePriceRouteTest {
-
-    @Autowired
-    private CamelContext camelContext;
-
-    @Autowired
-    private TestRestTemplate restTemplate;
+public class BasePriceRouteTest extends BaseIntegrationTest {
 
     @EndpointInject("mock:fakestore")
     private MockEndpoint mockFakeStore;
@@ -38,15 +20,6 @@ public class BasePriceRouteTest {
     @BeforeEach
     public void setup() throws Exception {
         mockFakeStore.reset();
-        
-        if (!camelContext.getStatus().isStarted()) {
-            AdviceWith.adviceWith(camelContext, "base-price-route", a -> {
-                a.interceptSendToEndpoint("http://mock-fakestore.com*")
-                    .skipSendToOriginalEndpoint()
-                    .to("mock:fakestore");
-            });
-            camelContext.start();
-        }
     }
 
     @AfterEach
@@ -103,7 +76,7 @@ public class BasePriceRouteTest {
     }
 
     @Test
-    public void testCircuitBreakerFallbackServiceUnavailable() throws Exception {
+    public void testDownstreamTimeout() throws Exception {
         mockFakeStore.expectedMinimumMessageCount(1);
         mockFakeStore.whenAnyExchangeReceived(e -> {
             throw new java.util.concurrent.TimeoutException("Simulated timeout failure");
@@ -111,9 +84,9 @@ public class BasePriceRouteTest {
 
         ResponseEntity<ProblemDetail> response = restTemplate.getForEntity("/api/v1/products/1/base-price", ProblemDetail.class);
 
-        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, response.getStatusCode());
+        assertEquals(HttpStatus.GATEWAY_TIMEOUT, response.getStatusCode());
         assertNotNull(response.getBody());
-        assertEquals(503, response.getBody().status());
+        assertEquals(504, response.getBody().status());
 
         mockFakeStore.assertIsSatisfied();
     }
