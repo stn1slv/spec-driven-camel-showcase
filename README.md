@@ -32,7 +32,7 @@ Each integration case ([`i.001`](./docs/i.001.md), [`i.002`](./docs/i.002.md)) h
 * **[`i.001/04-plan`](https://github.com/stn1slv/spec-driven-camel-showcase/tree/i.001/04-plan)**: The technical design and implementation plan are created.
 * **[`i.001/05-tasks`](https://github.com/stn1slv/spec-driven-camel-showcase/tree/i.001/05-tasks)**: The implementation tasks are broken down.
 * **[`i.001/06-analyze`](https://github.com/stn1slv/spec-driven-camel-showcase/tree/i.001/06-analyze)**: (Optional) Implementation analysis results.
-* **[`i.001/07-implement`](https://github.com/stn1slv/spec-driven-camel-showcase/tree/i.001/07-implement)**: The completed, working code (Camel routes, tests, etc.) for this specific case.
+* **[`i.001/07-implement`](https://github.com/stn1slv/spec-driven-camel-showcase/tree/i.001/07-implement)**: The result of the implementation step (Camel routes, tests, etc.). It does not include the fixes made after this step. The current code is on `main`.
 
 To list the tags of a case, run `git tag -l "i.001/*"`.
 
