@@ -7,7 +7,7 @@
 - **Alternatives considered**: Sequential processing via consecutive `toD()` calls (rejected due to latency overhead and direct violation of FR-003).
 
 ### Decision: Exception Handling & Status Codes
-- **Rationale**: The spec mandates immediate failure with 504/503 for downstream timeouts/unavailability, and 400/422 for unsupported currency or unserviceable zip codes. We will use Camel's `onException` clauses for `HttpOperationFailedException` and connect/timeout exceptions to map these to the required standard error responses.
+- **Rationale**: The spec mandates failure without retries with 504/503 for downstream timeouts/unavailability, and 400/422 for unsupported currency or unserviceable zip codes. We will use Camel's `onException` clauses for `HttpOperationFailedException` and connect/timeout exceptions to map these to the required standard error responses.
 - **Alternatives considered**: Checking HTTP response codes using `.choice()` blocks (rejected as it violates Camel's internal error handling best practices; exceptions should be caught instead).
 
 ### Decision: Typed Configuration for Downstream URIs
