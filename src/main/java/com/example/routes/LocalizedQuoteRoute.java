@@ -15,6 +15,7 @@ import org.apache.camel.AggregationStrategy;
 import org.apache.camel.Exchange;
 import org.apache.camel.builder.RouteBuilder;
 import org.apache.camel.http.base.HttpOperationFailedException;
+import org.apache.camel.model.dataformat.JsonLibrary;
 import org.springframework.stereotype.Component;
 
 /**
@@ -55,16 +56,17 @@ public class LocalizedQuoteRoute extends RouteBuilder {
         .multicast(new QuoteAggregationStrategy())
         .parallelProcessing()
         .timeout(10000)
-        .shareUnitOfWork()
-        .stopOnException()
         .to("direct:call-base-price", "direct:call-exchange-rate", "direct:call-shippo")
         .end()
         .process(exchange -> {
           @SuppressWarnings("unchecked")
           Map<String, Object> results = exchange.getIn().getBody(Map.class);
+          if (results != null && results.get("failure") instanceof Exception failure) {
+            throw failure;
+          }
           if (results == null
               || !results.keySet().containsAll(Set.of("basePrice", "exchangeRate", "shipping"))) {
-            // Failed calls stop the multicast, so a result is missing only after its timeout.
+            // A failed call leaves a failure, so a result is missing only after the timeout.
             throw new TimeoutException("Not all downstream services answered in time");
           }
           ExchangeRateResponse exchangeRate = (ExchangeRateResponse) results.get("exchangeRate");
@@ -81,57 +83,71 @@ public class LocalizedQuoteRoute extends RouteBuilder {
           exchange.getIn().setBody(jsonTree);
         })
         .to("jsonata:mapping/localized-quote.jsonata")
-        .unmarshal().json(org.apache.camel.model.dataformat.JsonLibrary.Jackson,
+        .unmarshal().json(JsonLibrary.Jackson,
             LocalizedOrderQuote.class)
         .removeHeaders("*", "CamelHttpResponseCode");
 
+    // A route below does not fail when its call fails. It returns the exception as the body, and
+    // the main route throws it after the aggregation. The multicast option stopOnException is not
+    // used, because it shares the failed exchange between threads and can lose the error response.
     from("direct:call-base-price")
         .routeId("call-base-price")
-        .routeConfigurationId("global-error")
-        .setHeader(Exchange.HTTP_METHOD, constant("GET"))
-        .circuitBreaker().id("baseprice").inheritErrorHandler(true)
-          .resilience4jConfiguration().throwExceptionWhenHalfOpenOrOpenState(true).end()
-          .toD(appConfig.baseprice().baseUrl()
-              + "/v1/products/${header.productId}/base-price"
-              + "?connectionTimeout=5000&socketTimeout=5000")
-          .convertBodyTo(String.class)
-          .unmarshal().json(org.apache.camel.model.dataformat.JsonLibrary.Jackson,
-              BasePriceResponse.class)
+        .doTry()
+          .setHeader(Exchange.HTTP_METHOD, constant("GET"))
+          .circuitBreaker().id("baseprice")
+            .toD(appConfig.baseprice().baseUrl()
+                + "/v1/products/${header.productId}/base-price"
+                + "?connectionTimeout=5000&socketTimeout=5000" + ClientErrors.AS_RESPONSE)
+            .convertBodyTo(String.class)
+          .end()
+          .process(ClientErrors.reject("baseprice"))
+          .unmarshal().json(JsonLibrary.Jackson, BasePriceResponse.class)
           .process(LocalizedQuoteRoute::checkBasePrice)
+        .endDoTry()
+        .doCatch(Exception.class)
+          .setBody(exchangeProperty(Exchange.EXCEPTION_CAUGHT))
         .end();
 
     from("direct:call-exchange-rate")
         .routeId("call-exchange-rate")
-        .routeConfigurationId("global-error")
-        .setHeader(Exchange.HTTP_METHOD, constant("GET"))
-        .circuitBreaker().id("exchangerate").inheritErrorHandler(true)
-          .resilience4jConfiguration().throwExceptionWhenHalfOpenOrOpenState(true).end()
-          .toD(appConfig.exchangerate().baseUrl()
-              + "/v4/latest/USD?connectionTimeout=5000&socketTimeout=5000")
-          .convertBodyTo(String.class)
-          .unmarshal().json(org.apache.camel.model.dataformat.JsonLibrary.Jackson,
-              ExchangeRateResponse.class)
+        .doTry()
+          .setHeader(Exchange.HTTP_METHOD, constant("GET"))
+          .circuitBreaker().id("exchangerate")
+            .toD(appConfig.exchangerate().baseUrl()
+                + "/v4/latest/USD"
+                + "?connectionTimeout=5000&socketTimeout=5000" + ClientErrors.AS_RESPONSE)
+            .convertBodyTo(String.class)
+          .end()
+          .process(ClientErrors.reject("exchangerate"))
+          .unmarshal().json(JsonLibrary.Jackson, ExchangeRateResponse.class)
           .process(LocalizedQuoteRoute::checkExchangeRate)
+        .endDoTry()
+        .doCatch(Exception.class)
+          .setBody(exchangeProperty(Exchange.EXCEPTION_CAUGHT))
         .end();
 
     from("direct:call-shippo")
         .routeId("call-shippo")
-        .routeConfigurationId("global-error")
-        .setHeader(Exchange.HTTP_METHOD, constant("POST"))
-        .process(exchange -> {
-          String zip = exchange.getIn().getHeader("destinationZip", String.class);
-          exchange.getIn().setBody(
-              objectMapper.writeValueAsString(Map.of("address_to", Map.of("zip", zip))));
-          exchange.getIn().setHeader(Exchange.CONTENT_TYPE, "application/json");
-        })
-        .circuitBreaker().id("shippo").inheritErrorHandler(true)
-          .resilience4jConfiguration().throwExceptionWhenHalfOpenOrOpenState(true).end()
-          .toD(appConfig.shippo().baseUrl()
-              + "/shipments/?connectionTimeout=5000&socketTimeout=5000")
-          .convertBodyTo(String.class)
-          .unmarshal().json(org.apache.camel.model.dataformat.JsonLibrary.Jackson,
-              ShippingQuoteResponse.class)
+        .doTry()
+          .setHeader(Exchange.HTTP_METHOD, constant("POST"))
+          .process(exchange -> {
+            String zip = exchange.getIn().getHeader("destinationZip", String.class);
+            exchange.getIn().setBody(
+                objectMapper.writeValueAsString(Map.of("address_to", Map.of("zip", zip))));
+            exchange.getIn().setHeader(Exchange.CONTENT_TYPE, "application/json");
+          })
+          .circuitBreaker().id("shippo")
+            .toD(appConfig.shippo().baseUrl()
+                + "/shipments/"
+                + "?connectionTimeout=5000&socketTimeout=5000" + ClientErrors.AS_RESPONSE)
+            .convertBodyTo(String.class)
+          .end()
+          .process(ClientErrors.reject("shippo"))
+          .unmarshal().json(JsonLibrary.Jackson, ShippingQuoteResponse.class)
           .process(LocalizedQuoteRoute::checkShippingQuote)
+        .endDoTry()
+        .doCatch(Exception.class)
+          .setBody(exchangeProperty(Exchange.EXCEPTION_CAUGHT))
         .end();
   }
 
@@ -181,6 +197,8 @@ public class LocalizedQuoteRoute extends RouteBuilder {
         results.put("exchangeRate", body);
       } else if (body instanceof ShippingQuoteResponse) {
         results.put("shipping", body);
+      } else if (body instanceof Exception) {
+        results.putIfAbsent("failure", body);
       }
 
       oldExchange.getIn().setBody(results);

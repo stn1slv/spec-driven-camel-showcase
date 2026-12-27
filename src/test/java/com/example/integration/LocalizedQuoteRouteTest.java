@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.net.SocketTimeoutException;
 import org.apache.camel.EndpointInject;
 import org.apache.camel.component.mock.MockEndpoint;
+import org.apache.camel.component.resilience4j.ResilienceProcessor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -33,6 +34,9 @@ public class LocalizedQuoteRouteTest extends BaseIntegrationTest {
         mockBasePrice.reset();
         mockExchangeRate.reset();
         mockShippo.reset();
+        for (String id : new String[] {"baseprice", "exchangerate", "shippo"}) {
+            camelContext.getProcessor(id, ResilienceProcessor.class).transitionToCloseState();
+        }
     }
 
     @Test

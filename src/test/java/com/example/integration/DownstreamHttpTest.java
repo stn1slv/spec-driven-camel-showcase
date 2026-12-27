@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.FieldSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
@@ -40,7 +42,9 @@ public class DownstreamHttpTest {
     private static final String BASE_PRICE = "/api/v1/products/1/base-price";
     private static final String QUOTE = "/api/v1/products/1/localized-quote?targetCurrency=EUR&destinationZip=21000";
 
+    private static final List<String> SYSTEMS = List.of("fakestore", "baseprice", "exchangerate", "shippo");
     private static final Map<String, Integer> STATUS = new ConcurrentHashMap<>();
+    private static final Map<String, Integer> CALLS = new ConcurrentHashMap<>();
     private static HttpServer server;
     private static ExecutorService executor;
 
@@ -71,6 +75,10 @@ public class DownstreamHttpTest {
     @BeforeEach
     void allSystemsAnswer() {
         STATUS.clear();
+        CALLS.clear();
+        for (String system : SYSTEMS) {
+            breaker(system).transitionToCloseState();
+        }
     }
 
     @Test
@@ -91,20 +99,41 @@ public class DownstreamHttpTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"fakestore", "baseprice", "exchangerate", "shippo"})
-    void testOpenCircuitBreaker(String system) {
-        ResilienceProcessor breaker = camelContext.getProcessor(system, ResilienceProcessor.class);
-        breaker.transitionToOpenState();
-        try {
-            assertProblem(503, system);
-        } finally {
-            breaker.transitionToCloseState();
+    @FieldSource("SYSTEMS")
+    void testServerErrorsOpenCircuitBreaker(String system) {
+        STATUS.put(system, 500);
+        for (int i = 0; i < 5; i++) {
+            assertProblem(502, system);
         }
+
+        assertProblem(503, system);
+
+        assertEquals(5, CALLS.get(system), "an open circuit breaker must not call the system");
+    }
+
+    @ParameterizedTest
+    @FieldSource("SYSTEMS")
+    void testClientErrorsDoNotOpenCircuitBreaker(String system) {
+        STATUS.put(system, 404);
+        for (int i = 0; i < 10; i++) {
+            assertProblem(404, system);
+        }
+
+        STATUS.clear();
+
+        assertEquals(200, restTemplate.getForEntity(path(system), String.class).getStatusCode().value());
+    }
+
+    private ResilienceProcessor breaker(String system) {
+        return camelContext.getProcessor(system, ResilienceProcessor.class);
+    }
+
+    private static String path(String system) {
+        return "fakestore".equals(system) ? BASE_PRICE : QUOTE;
     }
 
     private void assertProblem(int status, String system) {
-        ResponseEntity<ProblemDetail> response =
-            restTemplate.getForEntity("fakestore".equals(system) ? BASE_PRICE : QUOTE, ProblemDetail.class);
+        ResponseEntity<ProblemDetail> response = restTemplate.getForEntity(path(system), ProblemDetail.class);
 
         assertEquals(status, response.getStatusCode().value());
         assertNotNull(response.getBody());
@@ -114,6 +143,7 @@ public class DownstreamHttpTest {
     private static void stub(DynamicPropertyRegistry registry, String system, String json) {
         byte[] body = json.getBytes(StandardCharsets.UTF_8);
         server.createContext("/" + system, exchange -> {
+            CALLS.merge(system, 1, Integer::sum);
             exchange.getRequestBody().readAllBytes();
             exchange.getResponseHeaders().add("Content-Type", "application/json");
             exchange.sendResponseHeaders(STATUS.getOrDefault(system, 200), body.length);

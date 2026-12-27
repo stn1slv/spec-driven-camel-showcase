@@ -50,12 +50,13 @@ public class BasePriceRoute extends RouteBuilder {
         .removeHeaders("CamelHttp*")
         .removeHeader("Accept-Encoding")
         .circuitBreaker().id("fakestore").inheritErrorHandler(true)
-        .resilience4jConfiguration().throwExceptionWhenHalfOpenOrOpenState(true).end()
-        .toD(appConfig.fakestore().baseUrl() + "/products/${header.productId}"
-            + "?connectionTimeout=5000&socketTimeout=5000")
+          .toD(appConfig.fakestore().baseUrl() + "/products/${header.productId}"
+              + "?connectionTimeout=5000&socketTimeout=5000" + ClientErrors.AS_RESPONSE)
+          .convertBodyTo(String.class)
+        .end()
+        .process(ClientErrors.reject("fakestore"))
         .unmarshal().json()
         .to("jsonata:mapping/base-price.jsonata")
-        .end()
         .removeHeader("Content-Encoding")
         .removeHeader("Transfer-Encoding")
         .removeHeader("Server");
