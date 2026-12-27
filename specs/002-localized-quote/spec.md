@@ -14,6 +14,9 @@
 - Q: Should the three downstream APIs be called sequentially or in parallel? → A: Parallel / Scatter-Gather.
 - Q: How should the system handle successful but malformed responses (missing required fields) from downstream APIs? → A: Log warning, reject request.
 
+### Session 2026-12-27
+- Q: If one downstream call fails, does the client get the error before the other two calls finish? → A: No. The error is returned after all three calls finish, or after 10 seconds at the latest.
+
 ## Integration Scenarios & Testing *(mandatory)*
 
 ### Flow 1 - Generate Localized Order Quote (Priority: P1)
@@ -34,7 +37,7 @@ The E-commerce Platform requests a full localized quote for a product, specifyin
 
 ### Edge Cases
 
-- **Downstream Unavailability:** If any downstream logistics or currency system times out or is unavailable, the entire request fails immediately, returning an appropriate 5xx error (e.g., 504 Gateway Timeout or 503 Service Unavailable) to prevent incomplete quotes.
+- **Downstream Unavailability:** If any downstream logistics or currency system times out or is unavailable, the entire request fails without retries, returning an appropriate 5xx error (e.g., 504 Gateway Timeout or 503 Service Unavailable) to prevent incomplete quotes. The error is returned after all three downstream calls finish, or after 10 seconds at the latest.
 - **Unsupported Target Currency:** If the provided target currency is unsupported by the exchange rate system, return a 400 Bad Request or 422 Unprocessable Entity error to the client.
 - **Unserviceable Destination Zip:** If the shipping system cannot calculate a rate for the specified destination zip code, return a 400 Bad Request or 422 Unprocessable Entity indicating the shipping route is invalid.
 - **Malformed Downstream Response:** If a downstream API returns a successful HTTP code but the payload is malformed or missing required fields, log a warning and reject the request with a 500 Internal Server Error.
