@@ -6,8 +6,8 @@ Auto-generated from all feature plans. Last updated: 2026-03-03
 - Java 17 (001-base-price-retrieval)
 
 - **Java**: 17+ (LTS)
-- **Spring Boot**: 3.5.11
-- **Apache Camel**: 4.14.5
+- **Spring Boot**: 3.5.16
+- **Apache Camel**: 4.18.6
 
 ## Commands
 
