@@ -178,6 +178,9 @@ public class LocalizedQuoteRoute extends RouteBuilder {
   private static class QuoteAggregationStrategy implements AggregationStrategy {
     @Override
     public Exchange aggregate(Exchange oldExchange, Exchange newExchange) {
+      if (newExchange == null) {
+        return oldExchange;
+      }
       Object body = newExchange.getIn().getBody();
       Map<String, Object> results;
 
