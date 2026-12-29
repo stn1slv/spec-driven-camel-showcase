@@ -15,7 +15,8 @@ camel:
     failure-rate-threshold: 50
     permitted-number-of-calls-in-half-open-state: 3
     automatic-transition-from-open-to-half-open-enabled: true
-    wait-duration-in-open-state: 5
+    # With the unit: a number alone means milliseconds since Camel 4.22, and seconds before it
+    wait-duration-in-open-state: 5s
     # Without this, the route continues without a response while the circuit breaker is open
     throw-exception-when-half-open-or-open-state: true
 
