@@ -107,7 +107,7 @@ public class LocalizedQuoteRouteTest extends BaseIntegrationTest {
         String zip = "1\",\"x\":\"y";
         mockShippo.expectedMessageCount(1);
 
-        assertEquals(200, get(1, "EUR", zip).getStatusCode().value());
+        assertEquals(200, get(1, "EUR", zip, LocalizedOrderQuote.class).getStatusCode().value());
 
         mockShippo.assertIsSatisfied();
         JsonNode sent = new ObjectMapper().readTree(
@@ -172,8 +172,12 @@ public class LocalizedQuoteRouteTest extends BaseIntegrationTest {
     }
 
     private ResponseEntity<ProblemDetail> get(int productId, String currency, String zip) {
+        return get(productId, currency, zip, ProblemDetail.class);
+    }
+
+    private <T> ResponseEntity<T> get(int productId, String currency, String zip, Class<T> type) {
         return restTemplate.getForEntity("/api/v1/products/{id}/localized-quote?targetCurrency={currency}&destinationZip={zip}",
-            ProblemDetail.class, productId, currency, zip);
+            type, productId, currency, zip);
     }
 
     private static void assertProblem(int status, ResponseEntity<ProblemDetail> response) {
